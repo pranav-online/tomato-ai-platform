@@ -1,0 +1,51 @@
+# Provider and model catalogue. A provider is active only when its API key env var is set.
+# Prices: USD per 1M tokens at the PAID list price, even if you run on a free tier.
+# If you bill free-tier calls at 0, rupee budgets can never trigger.
+# Checked 25-26 Dec 2026: console.groq.com/docs/models and aistudio.google.com/docs/pricing
+# quality (0-100) and latency_ms are starting guesses. Edit quality from your own eval runs;
+# latency is replaced by live measurements as traffic flows.
+providers:
+  gemini:
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    api_key_env: GEMINI_API_KEY
+    models:
+      gemini-2.5-flash-lite:
+        {in: 0.10, out: 0.40, quality: 62, latency_ms: 500, caps: [tools, json_schema, vision]}
+      gemini-3.5-flash-lite:
+        {in: 0.30, out: 2.50, quality: 76, latency_ms: 700, caps: [tools, json_schema, vision],
+         defaults: {reasoning_effort: minimal}, reasoning_headroom: 256, thought_signatures: true}
+      gemini-3.8-flash:
+        {in: 0.75, out: 3.75, quality: 90, latency_ms: 1200, caps: [tools, json_schema, vision],
+         price_changes: [{from: "2027-01-01", in: 1.50, out: 7.50}],
+         defaults: {reasoning_effort: low}, reasoning_headroom: 1024, thought_signatures: true}
+  groq:
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    models:
+      gpt-oss-20b:
+        {upstream: openai/gpt-oss-20b, in: 0.17, out: 0.36, quality: 68, latency_ms: 300,
+         caps: [tools, json_schema], defaults: {reasoning_effort: low, include_reasoning: false},
+         reasoning_headroom: 512}
+      gpt-oss-120b:
+        {upstream: openai/gpt-oss-120b, in: 0.33, out: 0.71, quality: 82, latency_ms: 450,
+         caps: [tools, json_schema], defaults: {reasoning_effort: low, include_reasoning: false},
+         reasoning_headroom: 512}
+  # Any OpenAI-compatible API works as a third provider. Example:
+  # openrouter:
+  #   base_url: https://openrouter.ai/api/v1
+  #   api_key_env: OPENROUTER_API_KEY
+  #   models:
+  #     my-model: {upstream: vendor/model, in: 0.2, out: 0.6, quality: 70, latency_ms: 900, caps: [tools]}
+
+  # Local fakes for development, tests and the load test. Active only with MOCK_PROVIDERS=1.
+  mock-alpha:
+    base_url: ${MOCK_URL}/mock-alpha/v1
+    mock: true
+    models:
+      alpha-mini: {in: 0.10, out: 0.40, quality: 60, latency_ms: 400, caps: [tools, json_schema, vision]}
+      alpha-max: {in: 1.00, out: 4.00, quality: 92, latency_ms: 900, caps: [tools, json_schema, vision]}
+  mock-beta:
+    base_url: ${MOCK_URL}/mock-beta/v1
+    mock: true
+    models:
+      beta-fast: {in: 0.20, out: 0.50, quality: 70, latency_ms: 200, caps: [tools, json_schema]}

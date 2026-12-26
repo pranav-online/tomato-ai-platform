@@ -1,0 +1,75 @@
+# cp .env.example .env, fill it in, then: docker compose up --build
+# With no provider keys: MOCK_PROVIDERS=1 docker compose --profile mock up --build
+x-app: &app
+  build: .
+  image: tomato-ai-platform
+  restart: unless-stopped
+  depends_on:
+    seed: { condition: service_completed_successfully }
+
+x-env: &env
+  DATABASE_URL: postgresql://tomato:tomato@postgres:5432/tomato
+  REDIS_URL: redis://redis:6379/0
+  GATEWAY_URL: http://gateway:8000
+  MOCK_PROVIDERS: ${MOCK_PROVIDERS:-0}
+  MOCK_URL: http://mock:9001
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment: { POSTGRES_USER: tomato, POSTGRES_PASSWORD: tomato, POSTGRES_DB: tomato }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U tomato"], interval: 3s, retries: 20 }
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes: [redisdata:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 20 }
+  seed:
+    build: .
+    image: tomato-ai-platform
+    command: python -m tomato.seed
+    env_file: .env
+    environment: *env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+  gateway:
+    <<: *app
+    command: uvicorn tomato.gateway.app:app --host 0.0.0.0 --port 8000 --no-access-log
+    env_file: .env
+    environment: *env
+  control:
+    <<: *app
+    command: uvicorn tomato.control.app:app --host 0.0.0.0 --port 8001 --no-access-log
+    env_file: .env
+    environment: *env
+  trace-worker:
+    <<: *app
+    command: python -m tomato.workers.traces
+    env_file: .env
+    environment: *env
+  eval-worker:
+    <<: *app
+    command: python -m tomato.workers.evals
+    env_file: .env
+    environment: *env
+  agent:
+    <<: *app
+    command: uvicorn tomato.agent.app:app --host 0.0.0.0 --port 8002 --no-access-log
+    environment:                # no provider keys on purpose: the agent can only reach an LLM through the gateway
+      DATABASE_URL: postgresql://tomato:tomato@postgres:5432/tomato
+      REDIS_URL: redis://redis:6379/0
+      GATEWAY_URL: http://gateway:8000
+      AGENT_API_KEY: ${AGENT_API_KEY}
+  mock:
+    <<: *app
+    profiles: [mock]
+    command: uvicorn tomato.mock_llm:app --host 0.0.0.0 --port 9001 --no-access-log
+  edge:
+    image: caddy:2-alpine
+    ports: ["8080:8080"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    depends_on: [gateway, control, agent]
+
+volumes: { pgdata: {}, redisdata: {} }

@@ -1,0 +1,14 @@
+{$EDGE_ADDRESS::8080} {
+	handle /agent/* {
+		reverse_proxy {$AGENT:agent:8002}
+	}
+	@control path / /ui /ui/* /admin/* /mcp /mcp/*
+	handle @control {
+		reverse_proxy {$CONTROL:control:8001}
+	}
+	handle {
+		reverse_proxy {$GATEWAY:gateway:8000} {
+			flush_interval -1
+		}
+	}
+}
